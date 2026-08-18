@@ -11,7 +11,7 @@ const parser = new Parser();
 const publicPath = path.join(__dirname, "public");
 
 const VAPID_PUBLIC_KEY =
-    "BEpoOMGnBsyZF2KCKQiBk7RPmJUB4GUk2kTs1Nzi2v8zssYch3fS8PqsNVLe7OUQPqbUcsx4FhHkOs8PVJtCXS8";
+    "BKYFsHHOoZGz5DsLy9RTruObTJlTcbcrE3xxqXvNyb69IHf-IsTnK7ESvg7N0UHQivws01QGxx55i8W-BMHgVg8";
 
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY;
 
