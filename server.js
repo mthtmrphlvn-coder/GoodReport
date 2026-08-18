@@ -2,12 +2,28 @@ const express = require("express");
 const cors = require("cors");
 const path = require("path");
 const Parser = require("rss-parser");
+const webpush = require("web-push");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 const parser = new Parser();
 const publicPath = path.join(__dirname, "public");
+
+const VAPID_PUBLIC_KEY =
+    "BEpoOMGnBsyZF2KCKQiBk7RPmJUB4GUk2kTs1Nzi2v8zssYch3fS8PqsNVLe7OUQPqbUcsx4FhHkOs8PVJtCXS8";
+
+const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY;
+
+if (VAPID_PRIVATE_KEY) {
+    webpush.setVapidDetails(
+        "mailto:mthtmrphlvn@gmail.com",
+        VAPID_PUBLIC_KEY,
+        VAPID_PRIVATE_KEY
+    );
+}
+
+const subscriptions = [];
 
 app.use(cors());
 app.use(express.json());
@@ -126,6 +142,94 @@ app.get("/api/news", async (req, res) => {
         });
 
     }
+
+});
+
+app.get("/api/push/public-key", (req, res) => {
+
+    res.json({
+        publicKey: VAPID_PUBLIC_KEY
+    });
+
+});
+
+app.post("/api/push/subscribe", (req, res) => {
+
+    const subscription = req.body;
+
+    if (
+        !subscription ||
+        !subscription.endpoint ||
+        !subscription.keys
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Geçersiz abonelik."
+        });
+    }
+
+    const exists = subscriptions.some(
+        item => item.endpoint === subscription.endpoint
+    );
+
+    if (!exists) {
+        subscriptions.push(subscription);
+        console.log("Yeni bildirim aboneliği eklendi.");
+    }
+
+    res.json({
+        success: true,
+        message: "Bildirim aboneliği başarılı."
+    });
+
+});
+
+app.post("/api/push/test", async (req, res) => {
+
+    if (!VAPID_PRIVATE_KEY) {
+        return res.status(500).json({
+            success: false,
+            message: "VAPID_PRIVATE_KEY Render'da ayarlanmamış."
+        });
+    }
+
+    const payload = JSON.stringify({
+        title: req.body.title || "GoodReport 🌍",
+        body: req.body.body || "Yeni bir iyi haber var!",
+        url: req.body.url || "/"
+    });
+
+    let sent = 0;
+    let failed = 0;
+
+    for (const subscription of subscriptions) {
+
+        try {
+
+            await webpush.sendNotification(
+                subscription,
+                payload
+            );
+
+            sent++;
+
+        } catch (error) {
+
+            console.error(
+                "Push error:",
+                error.statusCode || error.message
+            );
+
+            failed++;
+        }
+
+    }
+
+    res.json({
+        success: true,
+        sent,
+        failed
+    });
 
 });
 
