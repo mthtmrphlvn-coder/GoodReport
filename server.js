@@ -3,6 +3,7 @@ const cors = require("cors");
 const path = require("path");
 const Parser = require("rss-parser");
 const webpush = require("web-push");
+const { createClient } = require("@supabase/supabase-js");
 
 const app = express();
 
@@ -14,7 +15,7 @@ const publicPath = path.join(__dirname, "public");
 
 
 /* =========================
-   VAPID AYARLARI
+   VAPID
 ========================= */
 
 const VAPID_PUBLIC_KEY =
@@ -27,30 +28,39 @@ const VAPID_PRIVATE_KEY =
 if (VAPID_PRIVATE_KEY) {
 
     webpush.setVapidDetails(
-
         "mailto:mthtmrphlvn@gmail.com",
-
         VAPID_PUBLIC_KEY,
-
         VAPID_PRIVATE_KEY
-
     );
 
 }
 
 
 /* =========================
-   ABONELER
+   SUPABASE
 ========================= */
 
-const subscriptions = [];
+const SUPABASE_URL =
+    process.env.SUPABASE_URL;
+
+const SUPABASE_SECRET_KEY =
+    process.env.SUPABASE_SECRET_KEY;
 
 
-/* =========================
-   SON HABER
-========================= */
+if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
 
-let lastNewsLink = null;
+    console.error(
+        "❌ Supabase environment variables eksik!"
+    );
+
+}
+
+
+const supabase =
+    createClient(
+        SUPABASE_URL,
+        SUPABASE_SECRET_KEY
+    );
 
 
 /* =========================
@@ -81,7 +91,7 @@ app.get("/", (req, res) => {
 
 
 /* =========================
-   KATEGORİ ALGILAMA
+   KATEGORİ
 ========================= */
 
 function detectCategory(
@@ -90,12 +100,10 @@ function detectCategory(
 ) {
 
     const text =
-        `${title} ${description}`
-        .toLowerCase();
+        `${title} ${description}`.toLowerCase();
 
 
     if (
-
         text.includes("dog") ||
         text.includes("cat") ||
         text.includes("animal") ||
@@ -104,7 +112,6 @@ function detectCategory(
         text.includes("orangutan") ||
         text.includes("elephant") ||
         text.includes("wildlife")
-
     ) {
 
         return "Hayvanlar";
@@ -113,7 +120,6 @@ function detectCategory(
 
 
     if (
-
         text.includes("environment") ||
         text.includes("ocean") ||
         text.includes("forest") ||
@@ -121,7 +127,6 @@ function detectCategory(
         text.includes("reef") ||
         text.includes("conservation") ||
         text.includes("salmon")
-
     ) {
 
         return "Çevre";
@@ -130,14 +135,12 @@ function detectCategory(
 
 
     if (
-
         text.includes("research") ||
         text.includes("science") ||
         text.includes("study") ||
         text.includes("nasa") ||
         text.includes("medical") ||
         text.includes("health")
-
     ) {
 
         return "Bilim";
@@ -146,13 +149,11 @@ function detectCategory(
 
 
     if (
-
         text.includes("school") ||
         text.includes("student") ||
         text.includes("university") ||
         text.includes("education") ||
         text.includes("yale")
-
     ) {
 
         return "Eğitim";
@@ -161,12 +162,10 @@ function detectCategory(
 
 
     if (
-
         text.includes("award") ||
         text.includes("champion") ||
         text.includes("success") ||
         text.includes("achievement")
-
     ) {
 
         return "Başarı";
@@ -175,14 +174,12 @@ function detectCategory(
 
 
     if (
-
         text.includes("woman") ||
         text.includes("man") ||
         text.includes("boyfriend") ||
         text.includes("family") ||
         text.includes("community") ||
         text.includes("help")
-
     ) {
 
         return "İnsan Hikâyeleri";
@@ -196,7 +193,7 @@ function detectCategory(
 
 
 /* =========================
-   HABERLER API
+   HABERLER
 ========================= */
 
 app.get(
@@ -294,25 +291,52 @@ app.get(
 
 
 /* =========================
-   PUSH ABONELİĞİ
+   ABONELİKLERİ GETİR
+========================= */
+
+async function getSubscriptions() {
+
+    const {
+        data,
+        error
+    } = await supabase
+        .from("subscriptions")
+        .select("*");
+
+
+    if (error) {
+
+        console.error(
+            "Supabase subscriptions error:",
+            error
+        );
+
+        return [];
+
+    }
+
+
+    return data || [];
+
+}
+
+
+/* =========================
+   PUSH ABONELİĞİ KAYDET
 ========================= */
 
 app.post(
     "/api/push/subscribe",
-    (req, res) => {
+    async (req, res) => {
 
         const subscription =
             req.body;
 
 
         if (
-
             !subscription ||
-
             !subscription.endpoint ||
-
             !subscription.keys
-
         ) {
 
             return res.status(400).json({
@@ -327,43 +351,85 @@ app.post(
         }
 
 
-        const exists =
-            subscriptions.some(
-                item =>
-                    item.endpoint ===
-                    subscription.endpoint
-            );
+        try {
+
+            const {
+                error
+            } = await supabase
+                .from("subscriptions")
+                .upsert(
+                    {
+                        endpoint:
+                            subscription.endpoint,
+
+                        subscription:
+                            subscription
+
+                    },
+                    {
+                        onConflict:
+                            "endpoint"
+                    }
+                );
 
 
-        if (!exists) {
+            if (error) {
 
-            subscriptions.push(
-                subscription
-            );
+                console.error(
+                    "Subscription save error:",
+                    error
+                );
+
+
+                return res.status(500).json({
+
+                    success: false,
+
+                    message:
+                        "Abonelik kaydedilemedi."
+
+                });
+
+            }
 
 
             console.log(
-                "🔔 Yeni bildirim aboneliği eklendi."
+                "🔔 Abonelik Supabase'e kaydedildi."
             );
 
+
+            res.json({
+
+                success: true,
+
+                message:
+                    "Bildirim aboneliği başarılı."
+
+            });
+
+
+        } catch (error) {
+
+            console.error(error);
+
+
+            res.status(500).json({
+
+                success: false,
+
+                message:
+                    "Sunucu hatası."
+
+            });
+
         }
-
-
-        res.json({
-
-            success: true,
-
-            message:
-                "Bildirim aboneliği başarılı."
-
-        });
 
     }
 );
 
 
 /* =========================
-   MANUEL TEST BİLDİRİMİ
+   MANUEL TEST
 ========================= */
 
 app.post(
@@ -382,6 +448,10 @@ app.post(
             });
 
         }
+
+
+        const rows =
+            await getSubscriptions();
 
 
         const payload =
@@ -408,20 +478,14 @@ app.post(
 
 
         for (
-            let i = subscriptions.length - 1;
-            i >= 0;
-            i--
+            const row of rows
         ) {
-
-            const subscription =
-                subscriptions[i];
-
 
             try {
 
                 await webpush.sendNotification(
 
-                    subscription,
+                    row.subscription,
 
                     payload
 
@@ -434,37 +498,27 @@ app.post(
             } catch (error) {
 
                 console.error(
-
                     "Test push error:",
-
                     error.statusCode ||
                     error.message
-
                 );
 
 
                 failed++;
 
 
-                /*
-                   Abonelik artık geçerli değilse
-                   listeden çıkar.
-                */
-
                 if (
-
-                    error.statusCode ===
-                    404 ||
-
-                    error.statusCode ===
-                    410
-
+                    error.statusCode === 404 ||
+                    error.statusCode === 410
                 ) {
 
-                    subscriptions.splice(
-                        i,
-                        1
-                    );
+                    await supabase
+                        .from("subscriptions")
+                        .delete()
+                        .eq(
+                            "endpoint",
+                            row.endpoint
+                        );
 
                 }
 
@@ -488,7 +542,8 @@ app.post(
 
 
 /* =========================
-   OTOMATİK YENİ HABER KONTROLÜ
+   SON HABERİ SUPABASE'DEN
+   KONTROL ET
 ========================= */
 
 async function checkForNewNews() {
@@ -502,23 +557,14 @@ async function checkForNewNews() {
 
         const feed =
             await parser.parseURL(
-
                 "https://www.goodnewsnetwork.org/feed/"
-
             );
 
 
         if (
-
             !feed.items ||
-
             feed.items.length === 0
-
         ) {
-
-            console.log(
-                "RSS'de haber bulunamadı."
-            );
 
             return;
 
@@ -540,39 +586,52 @@ async function checkForNewNews() {
 
 
         /*
-           Server ilk açıldığında mevcut
-           haberi kaydet.
-
-           Böylece eski haber için
-           gereksiz bildirim gönderilmez.
+           Son gönderilen haberi
+           Supabase'den al.
         */
 
-        if (
-            lastNewsLink === null
-        ) {
+        const {
+            data: latestRecord,
+            error
+        } = await supabase
+            .from("subscriptions")
+            .select("created_at")
+            .limit(1);
 
-            lastNewsLink =
-                link;
 
+        if (error) {
 
-            console.log(
-                "📌 İlk haber kaydedildi:",
-                title
+            console.error(
+                "Supabase kontrol hatası:",
+                error
             );
-
-
-            return;
 
         }
 
 
         /*
-           Yeni haber yok.
+           Burada haber geçmişini ayrı
+           bir tabloda tutacağız.
         */
 
-        if (
-            link === lastNewsLink
-        ) {
+        const {
+            data: newsRecord
+        } = await supabase
+            .from("news_history")
+            .select("*")
+            .eq(
+                "link",
+                link
+            )
+            .maybeSingle();
+
+
+        /*
+           Haber daha önce gönderilmişse
+           tekrar gönderme.
+        */
+
+        if (newsRecord) {
 
             console.log(
                 "Yeni haber yok."
@@ -583,18 +642,14 @@ async function checkForNewNews() {
         }
 
 
-        /*
-           YENİ HABER BULUNDU
-        */
-
         console.log(
-            "🚨 YENİ HABER BULUNDU:",
+            "🚨 YENİ HABER:",
             title
         );
 
 
-        lastNewsLink =
-            link;
+        const subscriptions =
+            await getSubscriptions();
 
 
         if (
@@ -604,6 +659,12 @@ async function checkForNewNews() {
             console.log(
                 "Bildirim gönderecek abone yok."
             );
+
+            /*
+               Abone yoksa haberi kaydetmiyoruz.
+               Böylece daha sonra abone olduğunda
+               yeni haber olarak değerlendirilebilir.
+            */
 
             return;
 
@@ -631,20 +692,14 @@ async function checkForNewNews() {
 
 
         for (
-            let i = subscriptions.length - 1;
-            i >= 0;
-            i--
+            const row of subscriptions
         ) {
-
-            const subscription =
-                subscriptions[i];
-
 
             try {
 
                 await webpush.sendNotification(
 
-                    subscription,
+                    row.subscription,
 
                     payload
 
@@ -657,36 +712,27 @@ async function checkForNewNews() {
             } catch (error) {
 
                 console.error(
-
                     "Otomatik push hatası:",
-
                     error.statusCode ||
                     error.message
-
                 );
 
 
                 failed++;
 
 
-                /*
-                   Geçersiz abonelikleri temizle.
-                */
-
                 if (
-
-                    error.statusCode ===
-                    404 ||
-
-                    error.statusCode ===
-                    410
-
+                    error.statusCode === 404 ||
+                    error.statusCode === 410
                 ) {
 
-                    subscriptions.splice(
-                        i,
-                        1
-                    );
+                    await supabase
+                        .from("subscriptions")
+                        .delete()
+                        .eq(
+                            "endpoint",
+                            row.endpoint
+                        );
 
                 }
 
@@ -695,21 +741,31 @@ async function checkForNewNews() {
         }
 
 
+        /*
+           Haber geçmişine kaydet.
+        */
+
+        await supabase
+            .from("news_history")
+            .insert({
+
+                link: link,
+
+                title: title
+
+            });
+
+
         console.log(
-
-            `🔔 Otomatik bildirim sonucu: ${sent} gönderildi, ${failed} başarısız`
-
+            `🔔 Otomatik bildirim: ${sent} gönderildi, ${failed} başarısız`
         );
 
 
     } catch (error) {
 
         console.error(
-
-            "❌ RSS kontrol hatası:",
-
-            error.message
-
+            "❌ Otomatik haber kontrolü hatası:",
+            error
         );
 
     }
@@ -721,16 +777,8 @@ async function checkForNewNews() {
    OTOMATİK KONTROL
 ========================= */
 
-/*
-   Server açıldığında kontrol et.
-*/
-
 checkForNewNews();
 
-
-/*
-   Her 5 dakikada bir kontrol et.
-*/
 
 setInterval(
 
