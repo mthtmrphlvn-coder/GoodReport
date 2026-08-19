@@ -118,10 +118,12 @@
         .actions {
             display: flex;
             gap: 8px;
+            flex-wrap: wrap;
         }
 
         .refresh,
-        .notification-btn {
+        .notification-btn,
+        .test-btn {
             border: none;
             color: white;
             padding: 10px 16px;
@@ -139,8 +141,13 @@
             background: #16a36a;
         }
 
+        .test-btn {
+            background: #6c5ce7;
+        }
+
         .refresh:hover,
-        .notification-btn:hover {
+        .notification-btn:hover,
+        .test-btn:hover {
             transform: translateY(-2px);
         }
 
@@ -326,7 +333,8 @@
             }
 
             .refresh,
-            .notification-btn {
+            .notification-btn,
+            .test-btn {
                 width: 100%;
             }
 
@@ -414,6 +422,13 @@
                 onclick="enableNotifications()"
             >
                 🔔 Bildirimleri Aç
+            </button>
+
+            <button
+                class="test-btn"
+                onclick="sendTestNotification()"
+            >
+                🧪 Test Bildirimi
             </button>
 
             <button
@@ -695,8 +710,6 @@ async function enableNotifications() {
 
     try {
 
-        /* Tarayıcı kontrolü */
-
         if (!("Notification" in window)) {
 
             alert(
@@ -707,8 +720,6 @@ async function enableNotifications() {
 
         }
 
-
-        /* Service Worker desteği */
 
         if (!("serviceWorker" in navigator)) {
 
@@ -721,8 +732,6 @@ async function enableNotifications() {
         }
 
 
-        /* Push desteği */
-
         if (!("PushManager" in window)) {
 
             alert(
@@ -733,8 +742,6 @@ async function enableNotifications() {
 
         }
 
-
-        /* Bildirim izni */
 
         let permission =
             Notification.permission;
@@ -759,8 +766,6 @@ async function enableNotifications() {
         }
 
 
-        /* Service Worker */
-
         const registration =
             await navigator.serviceWorker.register(
                 "/sw.js"
@@ -769,8 +774,6 @@ async function enableNotifications() {
 
         await navigator.serviceWorker.ready;
 
-
-        /* VAPID Public Key */
 
         const keyResponse =
             await fetch(
@@ -806,14 +809,10 @@ async function enableNotifications() {
             );
 
 
-        /* Mevcut aboneliği kontrol et */
-
         let subscription =
             await registration.pushManager
                 .getSubscription();
 
-
-        /* Abonelik yoksa oluştur */
 
         if (!subscription) {
 
@@ -830,8 +829,6 @@ async function enableNotifications() {
 
         }
 
-
-        /* Aboneliği server'a gönder */
 
         const response =
             await fetch(
@@ -869,8 +866,6 @@ async function enableNotifications() {
         }
 
 
-        /* Başarılı */
-
         button.innerHTML =
             "🔔 Bildirimler Açık";
 
@@ -894,6 +889,91 @@ async function enableNotifications() {
 
         alert(
             "Bildirim kurulurken bir hata oluştu:\n\n" +
+            error.message
+        );
+
+    }
+
+}
+
+
+/* =========================
+   TEST BİLDİRİMİ
+========================= */
+
+async function sendTestNotification() {
+
+    try {
+
+        const response =
+            await fetch(
+                "/api/push/test",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/json"
+                    },
+
+                    body:
+                        JSON.stringify({
+                            title:
+                                "GoodReport 🌍",
+
+                            body:
+                                "Yeni bir iyi haber var! 🎉",
+
+                            url:
+                                "/"
+                        })
+                }
+            );
+
+
+        const result =
+            await response.json();
+
+
+        if (!response.ok) {
+
+            throw new Error(
+                result.message ||
+                "Test bildirimi gönderilemedi."
+            );
+
+        }
+
+
+        if (result.sent > 0) {
+
+            alert(
+                "Test bildirimi gönderildi! 🔔\n\n" +
+                "Gönderilen: " +
+                result.sent +
+                "\nBaşarısız: " +
+                result.failed
+            );
+
+        } else {
+
+            alert(
+                "Kayıtlı bildirim aboneliği bulunamadı.\n\n" +
+                "Önce 'Bildirimleri Aç' butonuna bas."
+            );
+
+        }
+
+    } catch (error) {
+
+        console.error(
+            "Test bildirimi hatası:",
+            error
+        );
+
+
+        alert(
+            "Test bildirimi gönderilirken hata oluştu:\n\n" +
             error.message
         );
 
