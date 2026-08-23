@@ -14,9 +14,9 @@ const parser = new Parser();
 const publicPath = path.join(__dirname, "public");
 
 
-/* =========================
-   VAPID
-========================= */
+/* =========================================================
+   VAPID / WEB PUSH
+========================================================= */
 
 const VAPID_PUBLIC_KEY =
     "BKYFsHHOoZGz5DsLy9RTruObTJlTcbcrE3xxqXvNyb69IHf-IsTnK7ESvg7N0UHQivws01QGxx55i8W-BMHgVg8";
@@ -33,12 +33,20 @@ if (VAPID_PRIVATE_KEY) {
         VAPID_PRIVATE_KEY
     );
 
+    console.log("✅ VAPID hazır.");
+
+} else {
+
+    console.error(
+        "❌ VAPID_PRIVATE_KEY Render'da bulunamadı!"
+    );
+
 }
 
 
-/* =========================
+/* =========================================================
    SUPABASE
-========================= */
+========================================================= */
 
 const SUPABASE_URL =
     process.env.SUPABASE_URL;
@@ -47,10 +55,19 @@ const SUPABASE_SECRET_KEY =
     process.env.SUPABASE_SECRET_KEY;
 
 
-if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
+if (
+    !SUPABASE_URL ||
+    !SUPABASE_SECRET_KEY
+) {
 
     console.error(
         "❌ Supabase environment variables eksik!"
+    );
+
+} else {
+
+    console.log(
+        "✅ Supabase environment variables bulundu."
     );
 
 }
@@ -63,9 +80,9 @@ const supabase =
     );
 
 
-/* =========================
+/* =========================================================
    MIDDLEWARE
-========================= */
+========================================================= */
 
 app.use(cors());
 
@@ -74,9 +91,9 @@ app.use(express.json());
 app.use(express.static(publicPath));
 
 
-/* =========================
+/* =========================================================
    ANA SAYFA
-========================= */
+========================================================= */
 
 app.get("/", (req, res) => {
 
@@ -90,9 +107,9 @@ app.get("/", (req, res) => {
 });
 
 
-/* =========================
-   KATEGORİ
-========================= */
+/* =========================================================
+   HABER KATEGORİSİ
+========================================================= */
 
 function detectCategory(
     title,
@@ -192,9 +209,9 @@ function detectCategory(
 }
 
 
-/* =========================
-   HABERLER
-========================= */
+/* =========================================================
+   HABERLER API
+========================================================= */
 
 app.get(
     "/api/news",
@@ -251,7 +268,7 @@ app.get(
         } catch (error) {
 
             console.error(
-                "News error:",
+                "❌ News error:",
                 error
             );
 
@@ -271,9 +288,9 @@ app.get(
 );
 
 
-/* =========================
-   VAPID PUBLIC KEY
-========================= */
+/* =========================================================
+   VAPID PUBLIC KEY API
+========================================================= */
 
 app.get(
     "/api/push/public-key",
@@ -290,9 +307,9 @@ app.get(
 );
 
 
-/* =========================
-   ABONELİKLERİ GETİR
-========================= */
+/* =========================================================
+   SUPABASE'DEN ABONELİKLERİ GETİR
+========================================================= */
 
 async function getSubscriptions() {
 
@@ -307,7 +324,7 @@ async function getSubscriptions() {
     if (error) {
 
         console.error(
-            "Supabase subscriptions error:",
+            "❌ Supabase subscriptions error:",
             error
         );
 
@@ -321,9 +338,9 @@ async function getSubscriptions() {
 }
 
 
-/* =========================
+/* =========================================================
    PUSH ABONELİĞİ KAYDET
-========================= */
+========================================================= */
 
 app.post(
     "/api/push/subscribe",
@@ -358,7 +375,9 @@ app.post(
             } = await supabase
                 .from("subscriptions")
                 .upsert(
+
                     {
+
                         endpoint:
                             subscription.endpoint,
 
@@ -366,17 +385,21 @@ app.post(
                             subscription
 
                     },
+
                     {
+
                         onConflict:
                             "endpoint"
+
                     }
+
                 );
 
 
             if (error) {
 
                 console.error(
-                    "Subscription save error:",
+                    "❌ Subscription save error:",
                     error
                 );
 
@@ -410,7 +433,10 @@ app.post(
 
         } catch (error) {
 
-            console.error(error);
+            console.error(
+                "❌ Subscription error:",
+                error
+            );
 
 
             res.status(500).json({
@@ -428,9 +454,9 @@ app.post(
 );
 
 
-/* =========================
-   MANUEL TEST
-========================= */
+/* =========================================================
+   MANUEL TEST BİLDİRİMİ
+========================================================= */
 
 app.post(
     "/api/push/test",
@@ -450,7 +476,7 @@ app.post(
         }
 
 
-        const rows =
+        const subscriptions =
             await getSubscriptions();
 
 
@@ -478,7 +504,7 @@ app.post(
 
 
         for (
-            const row of rows
+            const row of subscriptions
         ) {
 
             try {
@@ -498,7 +524,7 @@ app.post(
             } catch (error) {
 
                 console.error(
-                    "Test push error:",
+                    "❌ Test push error:",
                     error.statusCode ||
                     error.message
                 );
@@ -541,10 +567,9 @@ app.post(
 );
 
 
-/* =========================
-   SON HABERİ SUPABASE'DEN
-   KONTROL ET
-========================= */
+/* =========================================================
+   YENİ HABER KONTROLÜ
+========================================================= */
 
 async function checkForNewNews() {
 
@@ -554,6 +579,8 @@ async function checkForNewNews() {
             "📰 RSS kontrol ediliyor..."
         );
 
+
+        /* RSS'i çek */
 
         const feed =
             await parser.parseURL(
@@ -566,10 +593,16 @@ async function checkForNewNews() {
             feed.items.length === 0
         ) {
 
+            console.log(
+                "⚠️ RSS'te haber bulunamadı."
+            );
+
             return;
 
         }
 
+
+        /* En yeni haber */
 
         const latestNews =
             feed.items[0];
@@ -585,56 +618,45 @@ async function checkForNewNews() {
             "/";
 
 
-        /*
-           Son gönderilen haberi
-           Supabase'den al.
-        */
+        /* =================================================
+           HABER DAHA ÖNCE GÖNDERİLDİ Mİ?
+        ================================================= */
 
         const {
-            data: latestRecord,
-            error
+            data: newsRecord,
+            error: historyError
         } = await supabase
-            .from("subscriptions")
-            .select("created_at")
-            .limit(1);
 
-
-        if (error) {
-
-            console.error(
-                "Supabase kontrol hatası:",
-                error
-            );
-
-        }
-
-
-        /*
-           Burada haber geçmişini ayrı
-           bir tabloda tutacağız.
-        */
-
-        const {
-            data: newsRecord
-        } = await supabase
             .from("news_history")
+
             .select("*")
+
             .eq(
                 "link",
                 link
             )
+
             .maybeSingle();
 
 
-        /*
-           Haber daha önce gönderilmişse
-           tekrar gönderme.
-        */
+        if (historyError) {
+
+            console.error(
+                "❌ News history hatası:",
+                historyError
+            );
+
+            return;
+
+        }
+
+
+        /* Daha önce gönderilmiş */
 
         if (newsRecord) {
 
             console.log(
-                "Yeni haber yok."
+                "ℹ️ Haber daha önce gönderilmiş."
             );
 
             return;
@@ -648,6 +670,10 @@ async function checkForNewNews() {
         );
 
 
+        /* =================================================
+           ABONELERİ AL
+        ================================================= */
+
         const subscriptions =
             await getSubscriptions();
 
@@ -657,19 +683,17 @@ async function checkForNewNews() {
         ) {
 
             console.log(
-                "Bildirim gönderecek abone yok."
+                "⚠️ Bildirim gönderecek abone yok."
             );
-
-            /*
-               Abone yoksa haberi kaydetmiyoruz.
-               Böylece daha sonra abone olduğunda
-               yeni haber olarak değerlendirilebilir.
-            */
 
             return;
 
         }
 
+
+        /* =================================================
+           PUSH PAYLOAD
+        ================================================= */
 
         const payload =
             JSON.stringify({
@@ -690,6 +714,10 @@ async function checkForNewNews() {
 
         let failed = 0;
 
+
+        /* =================================================
+           TÜM ABONELERE GÖNDER
+        ================================================= */
 
         for (
             const row of subscriptions
@@ -712,7 +740,7 @@ async function checkForNewNews() {
             } catch (error) {
 
                 console.error(
-                    "Otomatik push hatası:",
+                    "❌ Otomatik push hatası:",
                     error.statusCode ||
                     error.message
                 );
@@ -721,14 +749,19 @@ async function checkForNewNews() {
                 failed++;
 
 
+                /* Geçersiz abonelikleri sil */
+
                 if (
                     error.statusCode === 404 ||
                     error.statusCode === 410
                 ) {
 
                     await supabase
+
                         .from("subscriptions")
+
                         .delete()
+
                         .eq(
                             "endpoint",
                             row.endpoint
@@ -741,19 +774,35 @@ async function checkForNewNews() {
         }
 
 
-        /*
-           Haber geçmişine kaydet.
-        */
+        /* =================================================
+           HABERİ GEÇMİŞE KAYDET
+        ================================================= */
 
-        await supabase
+        const {
+            error: insertError
+        } = await supabase
+
             .from("news_history")
+
             .insert({
 
-                link: link,
+                link:
+                    link,
 
-                title: title
+                title:
+                    title
 
             });
+
+
+        if (insertError) {
+
+            console.error(
+                "❌ News history kayıt hatası:",
+                insertError
+            );
+
+        }
 
 
         console.log(
@@ -773,12 +822,20 @@ async function checkForNewNews() {
 }
 
 
-/* =========================
-   OTOMATİK KONTROL
-========================= */
+/* =========================================================
+   OTOMATİK RSS KONTROLÜ
+========================================================= */
+
+/*
+   Sunucu açıldığında bir kez kontrol eder.
+*/
 
 checkForNewNews();
 
+
+/*
+   Daha sonra her 5 dakikada bir kontrol eder.
+*/
 
 setInterval(
 
@@ -789,18 +846,22 @@ setInterval(
 );
 
 
-/* =========================
+/* =========================================================
    SERVER
-========================= */
+========================================================= */
 
 app.listen(
+
     PORT,
+
     "0.0.0.0",
+
     () => {
 
         console.log(
-            `Good Report running at http://localhost:${PORT}`
+            `🚀 GoodReport çalışıyor: http://localhost:${PORT}`
         );
 
     }
+
 );
